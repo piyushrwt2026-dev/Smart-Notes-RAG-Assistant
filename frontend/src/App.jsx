@@ -1,0 +1,88 @@
+import { useState } from 'react';
+
+export default function App() {
+  const [notes, setNotes] = useState('');
+  const [status, setStatus] = useState('');
+  const [question, setQuestion] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [sources, setSources] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const handleUpload = async () => {
+    setLoading(true);
+    setStatus('Processing embeddings...');
+    const res = await fetch('http://localhost:5000/api/upload-notes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: notes }),
+    });
+    const data = await res.json();
+    setStatus(data.message || data.error);
+    setLoading(false);
+  };
+
+  const handleAsk = async () => {
+    setLoading(true);
+    const res = await fetch('http://localhost:5000/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    });
+    const data = await res.json();
+    setAnswer(data.answer || data.error);
+    setSources(data.sources || []);
+    setLoading(false);
+  };
+
+  return (
+    <div style={{ maxWidth: '700px', margin: '40px auto', fontFamily: 'sans-serif', padding: '0 20px' }}>
+      <h2>Smart Notes RAG Assistant</h2>
+      
+      {/* Step 1: Notes Input */}
+      <div>
+        <h4>1. Paste Your Study Notes / Document Text:</h4>
+        <textarea
+          rows="6"
+          style={{ width: '100%', padding: '10px' }}
+          placeholder="Paste paragraphs here (separate by new lines)..."
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+        <button onClick={handleUpload} disabled={loading} style={{ marginTop: '10px', padding: '8px 16px' }}>
+          Index Notes
+        </button>
+        {status && <p style={{ color: 'green' }}>{status}</p>}
+      </div>
+
+      <hr style={{ margin: '30px 0' }} />
+
+      {/* Step 2: Ask Question */}
+      <div>
+        <h4>2. Ask a Question from Your Notes:</h4>
+        <input
+          type="text"
+          style={{ width: '75%', padding: '10px' }}
+          placeholder="Ask something..."
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+        />
+        <button onClick={handleAsk} disabled={loading} style={{ padding: '10px 16px', marginLeft: '10px' }}>
+          Ask AI
+        </button>
+      </div>
+
+      {/* Answer Display */}
+      {answer && (
+        <div style={{ marginTop: '20px', background: '#f4f4f4', padding: '15px', borderRadius: '8px' }}>
+          <h4>Answer:</h4>
+          <p>{answer}</p>
+          {sources.length > 0 && (
+            <small style={{ color: '#555' }}>
+              <strong>Matched Source Chunk:</strong> {sources[0].text} (Similarity: {sources[0].score.toFixed(2)})
+            </small>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
