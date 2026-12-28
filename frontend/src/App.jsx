@@ -11,7 +11,7 @@ export default function App() {
   const handleUpload = async () => {
     setLoading(true);
     setStatus('Processing embeddings...');
-    const res = await fetch('http://localhost:5000/api/upload-notes', {
+    const res = await fetch('/api/upload-notes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: notes }),
@@ -23,7 +23,7 @@ export default function App() {
 
   const handleAsk = async () => {
     setLoading(true);
-    const res = await fetch('http://localhost:5000/api/ask', {
+    const res = await fetch('/api/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question }),
