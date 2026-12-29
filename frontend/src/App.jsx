@@ -50,11 +50,11 @@ export default function App() {
 
   return (
     <div style={{ maxWidth: '700px', margin: '40px auto', fontFamily: 'sans-serif', padding: '0 20px' }}>
-      <h2>Smart Notes RAG Assistant</h2>
+      <h2>Smart AI summarizer </h2>
       
       {/* Step 1: Notes Input */}
       <div>
-        <h4>1. Paste Your Study Notes / Document Text:</h4>
+        <h4>1. Paste Your Notes , paragrahps , Document Text:</h4>
         <textarea
           rows="6"
           style={{ width: '100%', padding: '10px' }}
