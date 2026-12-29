@@ -6,14 +6,11 @@ import { GoogleGenAI } from '@google/genai';
 dotenv.config();
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-// इन-मेमोरी वेक्टर स्टोर (हमारा मिनी वेक्टर डेटाबेस)
-let vectorStore = [];
-
-// Cosine Similarity निकालने का फंक्शन (दो वेक्टर्स कितने मिलते-जुलते हैं)
+// Cosine Similarity निकालने का फंक्शन
 function cosineSimilarity(vecA, vecB) {
   let dotProduct = 0, normA = 0, normB = 0;
   for (let i = 0; i < vecA.length; i++) {
@@ -24,40 +21,42 @@ function cosineSimilarity(vecA, vecB) {
   return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
-// 1. Endpoint: नोट्स को Chunk करके Embeddings स्टोर करना
+// 1. Endpoint: नोट्स को Chunk करके Embeddings वापस भेजना (Stateless for Vercel)
 app.post('/api/upload-notes', async (req, res) => {
   try {
     const { text } = req.body;
     if (!text) return res.status(400).json({ error: 'Text is required' });
 
-    // टेक्स्ट को छोटे पैराग्राफ/चंक्स में तोड़ना
     const chunks = text.split('\n').filter(chunk => chunk.trim().length > 10);
-    vectorStore = []; // पुराने नोट्स रीसेट करें
+    const indexedData = [];
 
     for (const chunk of chunks) {
       const response = await ai.models.embedContent({
         model: 'gemini-embedding-001',
         contents: chunk,
       });
-      vectorStore.push({
+      indexedData.push({
         text: chunk,
         embedding: response.embeddings[0].values
       });
     }
 
-    res.json({ message: `Successfully indexed ${vectorStore.length} chunks!` });
+    res.json({
+      message: `Successfully indexed ${indexedData.length} chunks!`,
+      chunks: indexedData
+    });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ error: 'Failed to process notes' });
+    res.status(500).json({ error: error.message || 'Failed to process notes' });
   }
 });
 
 // 2. Endpoint: सवाल पूछना (Retrieval + Generation)
 app.post('/api/ask', async (req, res) => {
   try {
-    const { question } = req.body;
-    if (vectorStore.length === 0) {
-      return res.status(400).json({ error: 'Please upload notes first!' });
+    const { question, chunks } = req.body;
+    if (!chunks || chunks.length === 0) {
+      return res.status(400).json({ error: 'Please index notes first!' });
     }
 
     // सवाल का Embedding बनाना
@@ -67,15 +66,15 @@ app.post('/api/ask', async (req, res) => {
     });
     const questionEmbedding = qEmbedRes.embeddings[0].values;
 
-    // टॉप 2 सबसे मिलते-जुलते चंक्स ढूंढना (Vector Search)
-    const scoredChunks = vectorStore.map(item => ({
+    // टॉप 2 सबसे मिलते-जुलते चंक्स ढूंढना
+    const scoredChunks = chunks.map(item => ({
       text: item.text,
       score: cosineSimilarity(questionEmbedding, item.embedding)
     }));
     scoredChunks.sort((a, b) => b.score - a.score);
     const topContext = scoredChunks.slice(0, 2).map(c => c.text).join('\n');
 
-    // Grounded Prompt के साथ LLM से जवाब लेना (ताकि Hallucination न हो)
+    // Grounded Prompt के साथ LLM से जवाब लेना
     const prompt = `You are a helpful study assistant. Answer the question ONLY using the provided context. If the answer is not in the context, say "I don't find this information in your notes."
 
 Context:
@@ -90,15 +89,19 @@ Question: ${question}`;
 
     res.json({
       answer: response.text,
-      sources: scoredChunks.slice(0, 2) // सोर्स दिखाना ताकि यूज़र वेरिफाई कर सके
+      sources: scoredChunks.slice(0, 2)
     });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: error.message || 'Failed to generate answer' });
   }
 });
 
-app.listen(process.env.PORT, () => {
-  console.log(`Server running on http://localhost:${process.env.PORT}`);
-});
+const PORT = process.env.PORT || 5000;
+if (process.env.NODE_ENV !== 'production') {
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+}
+
 export default app;

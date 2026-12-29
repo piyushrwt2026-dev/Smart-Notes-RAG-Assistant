@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 export default function App() {
   const [notes, setNotes] = useState('');
+  const [indexedChunks, setIndexedChunks] = useState([]);
   const [status, setStatus] = useState('');
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
@@ -11,26 +12,39 @@ export default function App() {
   const handleUpload = async () => {
     setLoading(true);
     setStatus('Processing embeddings...');
-    const res = await fetch('/api/upload-notes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: notes }),
-    });
-    const data = await res.json();
-    setStatus(data.message || data.error);
+    try {
+      const res = await fetch('/api/upload-notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: notes }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setIndexedChunks(data.chunks || []);
+        setStatus(data.message);
+      } else {
+        setStatus(data.error || 'Failed to process notes');
+      }
+    } catch  {
+      setStatus('Network error while indexing notes.');
+    }
     setLoading(false);
   };
 
   const handleAsk = async () => {
     setLoading(true);
-    const res = await fetch('/api/ask', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question }),
-    });
-    const data = await res.json();
-    setAnswer(data.answer || data.error);
-    setSources(data.sources || []);
+    try {
+      const res = await fetch('/api/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, chunks: indexedChunks }),
+      });
+      const data = await res.json();
+      setAnswer(data.answer || data.error);
+      setSources(data.sources || []);
+    } catch  {
+      setAnswer('Network error while fetching answer.');
+    }
     setLoading(false);
   };
 
@@ -51,7 +65,11 @@ export default function App() {
         <button onClick={handleUpload} disabled={loading} style={{ marginTop: '10px', padding: '8px 16px' }}>
           Index Notes
         </button>
-        {status && <p style={{ color: 'green' }}>{status}</p>}
+        {status && (
+          <p style={{ color: status.includes('Successfully') ? 'green' : 'red' }}>
+            {status}
+          </p>
+        )}
       </div>
 
       <hr style={{ margin: '30px 0' }} />
@@ -73,7 +91,7 @@ export default function App() {
 
       {/* Answer Display */}
       {answer && (
-        <div style={{ marginTop: '20px', background: '#f4f4f4', padding: '15px', borderRadius: '8px' }}>
+        <div style={{ marginTop: '20px', background: '#f4f4f4', color: '#111', padding: '15px', borderRadius: '8px' }}>
           <h4>Answer:</h4>
           <p>{answer}</p>
           {sources.length > 0 && (
